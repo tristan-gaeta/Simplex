@@ -37,16 +37,16 @@ def __canonize__(c, unbounded=False, A_eq=None, b_eq=None, A_leq=None, b_leq=Non
     """
 
     # convert to float ndarrays
-    c = np.asfarray(c)
+    c = np.asarray(c, dtype=np.float64)
     x_dim = c.shape[0]
 
-    A_eq = np.empty((0, x_dim)) if A_eq is None else np.asfarray(A_eq)
-    A_leq = np.empty((0, x_dim)) if A_leq is None else np.asfarray(A_leq)
-    A_geq = np.empty((0, x_dim)) if A_geq is None else np.asfarray(A_geq)
+    A_eq = np.empty((0, x_dim)) if A_eq is None else np.asarray(A_eq, dtype=np.float64)
+    A_leq = np.empty((0, x_dim)) if A_leq is None else np.asarray(A_leq, dtype=np.float64)
+    A_geq = np.empty((0, x_dim)) if A_geq is None else np.asarray(A_geq, dtype=np.float64)
 
-    b_eq = np.empty(0) if b_eq is None else np.asfarray(b_eq)
-    b_leq = np.empty(0) if b_leq is None else np.asfarray(b_leq)
-    b_geq = np.empty(0) if b_geq is None else np.asfarray(b_geq)
+    b_eq = np.empty(0) if b_eq is None else np.asarray(b_eq, dtype=np.float64)
+    b_leq = np.empty(0) if b_leq is None else np.asarray(b_leq, dtype=np.float64)
+    b_geq = np.empty(0) if b_geq is None else np.asarray(b_geq, dtype=np.float64)
 
     # Check for proper dimensions
     __check_dims__(A_eq, b_eq, c)
@@ -85,7 +85,7 @@ def __init_problem__(A: np.matrix, b: np.ndarray) -> tuple[np.ndarray, np.ndarra
     b[neg_vals] *= -1
 
     # Find initial feasible solution
-    if np.array_equal(A[:, n-m:], np.eye(m)):   # A has identity at the end
+    if np.allclose(A[:, n-m:], np.eye(m)):   # A has identity at the end
         # origin is feasible
         x = np.hstack((np.zeros(n-m), b))  # x = (0,b)
         basic_vars = np.array(range(n-m, n))
@@ -110,7 +110,7 @@ def __init_problem__(A: np.matrix, b: np.ndarray) -> tuple[np.ndarray, np.ndarra
     return (x, basic_vars, nonbasic_vars)
 
 
-def simplex(A: np.matrix, b: np.ndarray, c: np.ndarray, form: str = 'canonical', minimize: bool = False, print_steps: bool = False, **kwargs) -> tuple[float, np.ndarray]:
+def simplex(A: np.matrix, b: np.ndarray, c: np.ndarray, form: str = 'canonical', minimize: bool = False, print_steps: bool = False, **kwargs) -> tuple[np.float64, np.ndarray]:
     """Perform the simplex algorithm on the given LP with positive variable constraints
 
     Parameters
@@ -125,7 +125,7 @@ def simplex(A: np.matrix, b: np.ndarray, c: np.ndarray, form: str = 'canonical',
         Either 'canonical', 'standard', or 'normal' (Default is 'canonical').
     minimize : bool, optional
         Will solve for minimum if set to true (Default is False).
-    print_state : bool, optional
+    print_steps : bool, optional
         Each iteration will be printed if true (Default is False).
     kwargs : dict[str, Any], optional
         Additional keyword arguments. May include A_eq and b_eq, A_leq and b_leq, and A_geq
@@ -189,7 +189,7 @@ def simplex(A: np.matrix, b: np.ndarray, c: np.ndarray, form: str = 'canonical',
             if minimize:
                 # undo negation of c
                 c *= -1
-            return (c@x, x)
+            return np.float64(c@x), x
 
         # Step 3: Choose entering var and compute simplex direction
         # this will return the lowest index that is positive
@@ -204,7 +204,7 @@ def simplex(A: np.matrix, b: np.ndarray, c: np.ndarray, form: str = 'canonical',
             ratios = xB / -dB
 
         # ignore components with nonnegative values by setting ratio to infinity
-        ratios[dB >= 0] = float('inf')
+        ratios[dB >= 0] = np.inf
 
         leaving = np.argmin(ratios)
         step_size = ratios[leaving]

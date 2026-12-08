@@ -1,0 +1,177 @@
+\documentclass[12pt]{article}
+\usepackage[letterpaper, margin=1in]{geometry}
+\usepackage{amsmath}
+
+\title{SimPy User Guide}
+\author{Tristan Gaeta}
+\date{October 2023}
+
+\begin{document}
+\maketitle
+
+\section{What Is SimPy?}
+
+SimPy is a simple and fast python library that can solve linear programs (LPs) using the simplex method. SimPy uses the two phase method to solve LPs. All problems are converted
+to canonical form and use a phase-1 LP solution to find an initial basic feasible 
+solution.
+
+\section{Representing Linear Programs}
+To use SimPy, an LP must be represented in vector form. SimPy is capable of solving LPs with any combination of equality and weak inequality constraints. That is, any LP that can be represented in the following vector form.
+
+$$\begin{array}{cc}
+    \min/\max& \mathbf{c}^T \mathbf{x}\\
+    \text{s.t.}& A_{eq}\mathbf{x} = \mathbf{b}_{eq}\\
+     &A_{leq}\mathbf{x} \leq \mathbf{b}_{leq}\\
+    &A_{geq}\mathbf{x} \geq \mathbf{b}_{geq}\\
+    &\mathbf{x} \geq \mathbf{0}
+\end{array}$$
+
+LPs that only use one kind of constraint (not including the variable constraint) are said to be in one of \textit{canonical}, \textit{standard}, or \textit{normal} form depending on the kind of constraint used. When solving an LP, SimPy will first convert the LP to canonical form by introducing slack and surplus variables for each inequality constraint.
+
+\subsection{Cannonical Form}
+We define an LP to be in \textit{canonical} form if it is written as:
+$$\begin{array}{cc}
+    \min/\max& \mathbf{c}^T \mathbf{x}\\
+    \text{s.t.}& A\mathbf{x} = \mathbf{b}\\
+    &\mathbf{x} \geq \mathbf{0}
+\end{array}$$
+
+\subsection{Standard Form}
+We define an LP to be in \textit{standard} form if it is written as:
+$$\begin{array}{cc}
+    \min/\max& \mathbf{c}^T \mathbf{x}\\
+    \text{s.t.}& A\mathbf{x} \leq \mathbf{b}\\
+    &\mathbf{x} \geq \mathbf{0}
+\end{array}$$
+
+\subsection{Normal Form}
+We define an LP to be in \textit{normal} form if it is written as:
+$$\begin{array}{cc}
+    \min/\max& \mathbf{c}^T \mathbf{x}\\
+    \text{s.t.}& A\mathbf{x} \geq \mathbf{b}\\
+    &\mathbf{x} \geq \mathbf{0}
+\end{array}$$
+
+\section{How to Use SimPy}
+To solve an LP using SimPy we use the \verb|simplex()| function. Use the following line of code to import the \verb|simplex()| function from the library.
+\begin{verbatim}
+>>> from simpy import simplex
+\end{verbatim}
+The \verb|simplex()| function takes the following arguments.
+\begin{center}
+\begin{tabular}{|l|l|}
+    \multicolumn{2}{c}{\text{simplex(A, b, c, form='canonical', minimize=False, print\_steps=False, **kwargs)}}\\
+    \hline
+    Argument &  Description \\
+    \hline
+    \textbf{A} & The $m\times n$ matrix that is the constraint matrix for this LP\\
+    \hline
+    \textbf{b} & The $m$ dimensional vector that is the constraint vector for this LP\\
+    \hline
+    \textbf{c} & The $n$ dimensional vector that defines the objective function of this LP\\
+    \hline
+    \textbf{form} \textit{(optional)} & The form that this LP is in. 
+    Acceptable values are \textbf{canonical},\\& \textbf{standard}, \textbf{normal}, \textbf{eq}, \textbf{leq}, and \textbf{geq}. Default is \textbf{canonical}.\\
+    \hline
+    \textbf{minimize} \textit{(optional)} & When set to true this LP will be solved as a minimization problem\\
+    \hline
+    \textbf{print\_steps} \textit{(optional)} & When set to true each iteration of the algorithm will be printed.\\
+     \hline
+    \textbf{kwargs} \textit{(optional)} & Any additional keyword arguments. Providing the arguments \textbf{A\_eq}\\& and \textbf{b\_eq}, \textbf{A\_leq} and \textbf{b\_leq}, and \textbf{A\_geq} and \textbf{b\_geq} allow the user\\& to have additional types of constraints.\\
+    \hline
+\end{tabular}
+\end{center}
+The return value of the \verb|simplex()| function will be a tuple where the first entry is the optimal value of the LP (as a float) and the second entry is the solution that yields that optimal value (as an NumPy ndarray).
+
+\subsection{Example 1}
+Suppose we want to solve the following LP.
+$$\begin{array}{cc}
+    \max& 2x_1 + 4x_2\\
+    \text{s.t.}& 4x_1 + 6x_2 \leq 120\\
+    & 2x_1 + 6x_2 \leq 72\\
+    & x_2 \leq 10\\
+    &x_1, x_2 \geq 0
+\end{array}$$
+This LP has an optimal value of $64$ at the point $(x_1,x_2)=(24,4)$. Lets examine how we can solve this LP using SimPy. First we must represent this LP in vector notation:
+$$\begin{array}{cc}
+    \max& \begin{bmatrix}
+        2 & 4
+    \end{bmatrix}\mathbf{x}\\
+    \text{s.t.}& \begin{bmatrix}
+        4 & 6\\
+        2 & 6\\
+        0 & 1
+    \end{bmatrix}\mathbf{x} \leq \begin{bmatrix}
+        120\\
+        72\\
+        10
+    \end{bmatrix}\\
+    &\mathbf{x} \geq \mathbf{0}
+\end{array}$$
+Because all of the constraints in this LP are less than or equal to constraints, it is in standard form. Thus, we can solve it using SimPy as follows.
+\begin{verbatim}
+>>> from simpy import simplex
+>>> 
+>>> a = [[4, 6],
+>>>      [2, 6],
+>>>      [0, 1]]
+>>> b = [120, 72, 10]
+>>> c = [2, 4]
+>>> 
+>>> simplex(a, b, c, form='standard')
+(64.0, array([24.,  4.]))
+\end{verbatim}
+We can see that SimPy yields the correct solution of $64$ at the point $(x_1,x_2)=(24,4)$.
+
+\subsection{Example 2}
+SimPy is also capable of solving problems with several types of inequalities. Consider the following LP.
+$$\begin{array}{cc}
+    \min& 0.3x_1 + 0.2x_2\\
+    \text{s.t.}& 6x_1 + 2x_2 \geq 6\\
+    & 5x_1 + 15x_2 \geq 15\\
+    & x_1 + x_2 \geq 2\\
+    & 0.6x_1 + x_2 \leq 3\\
+    &x_1, x_2 \geq 0
+\end{array}$$
+It has an optimal solution of $0.45$ at the point $(x_1,x_2)=(0.5,1.5)$. Let's solve it using SimPy with the following code sample.
+
+\begin{verbatim}
+>>> from simpy import simplex
+>>> 
+>>> # define >= constraints
+>>> a1 = [[6, 2],
+>>>       [5, 15],
+>>>       [1, 1]]
+>>> b1 = [6, 15, 2]
+>>> 
+>>> # define <= constraint
+>>> a2 = [[0.6, 1]]
+>>> b2 = [3]
+>>> 
+>>> c = [0.3, 0.2]
+>>> 
+>>> simplex(a1,b1,c,form='geq',minimize=True,A_leq=a2,b_leq=b2)
+(0.45000000000000007, array([0.5, 1.5]))
+\end{verbatim}
+Notice that the solution is subject to floating point rounding errors, however we do achieve the correct solution of $(x_1,x_2)=(0.5,1.5)$.
+
+\subsection{Expected Errors} 
+SimPy will raise an exception when a given LP is either infeasible or unbounded. For example consider the following code snippets.
+
+\begin{verbatim}
+>>> a = [[1]]
+>>> b = [5]
+>>> c = [1]
+>>> simplex(a,b,c,form='geq')
+ValueError: This problem is unbounded.
+>>> 
+>>> a = [[1],
+>>>      [1]]
+>>> b = [1,2]
+>>> c = [1]
+>>> simplex(a,b,c)
+ValueError: This problem is infeasible.
+\end{verbatim}
+
+
+\end{document}

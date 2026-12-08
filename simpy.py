@@ -13,7 +13,7 @@ import numpy as np
 from numpy.typing import NDArray, ArrayLike
 from typing import Literal
 
-LP_Form = Literal['canonical','standard','normal','eq','leg','geq']
+LP_Form = Literal['canonical','standard','normal','eq','leq','geq']
 
 def __check_dims__(A: NDArray[np.float64], b: NDArray[np.float64], c: NDArray[np.float64]) -> None:
     """Checks dimensions for given LP
@@ -94,7 +94,7 @@ def __init_problem__(A: NDArray[np.float64], b: NDArray[np.float64]) -> tuple[ND
     b[neg_vals] = -b[neg_vals]
 
     # Find initial feasible solution
-    if np.allclose(A[:, n-m:], np.eye(m, dtype=np.float64)):   # A has identity at the end
+    if np.array_equal(A[:, n-m:], np.eye(m, dtype=np.float64)):   # A has identity at the end
         # origin is feasible
         x = np.hstack((np.zeros(n-m), b), dtype=np.float64)  # x = (0,b)
         basic_vars = np.arange(n-m, n, dtype=np.int32)
@@ -106,7 +106,7 @@ def __init_problem__(A: NDArray[np.float64], b: NDArray[np.float64]) -> tuple[ND
         # Solve Phase 1 LP
         optimum, x1 = simplex(A1, b, c1)
 
-        if optimum != 0:
+        if not np.isclose(optimum, 0.0):
             raise ValueError('This problem is infeasible.')
 
         # our initial soln

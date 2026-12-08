@@ -18,39 +18,39 @@ solution.
 \section{Representing Linear Programs}
 To use SimPy, an LP must be represented in vector form. SimPy is capable of solving LPs with any combination of equality and weak inequality constraints. That is, any LP that can be represented in the following vector form.
 
-$$\begin{array}{cc}
+\[\begin{array}{cc}
     \min/\max& \mathbf{c}^T \mathbf{x}\\
     \text{s.t.}& A_{eq}\mathbf{x} = \mathbf{b}_{eq}\\
      &A_{leq}\mathbf{x} \leq \mathbf{b}_{leq}\\
     &A_{geq}\mathbf{x} \geq \mathbf{b}_{geq}\\
     &\mathbf{x} \geq \mathbf{0}
-\end{array}$$
+\end{array}\]
 
 LPs that only use one kind of constraint (not including the variable constraint) are said to be in one of \textit{canonical}, \textit{standard}, or \textit{normal} form depending on the kind of constraint used. When solving an LP, SimPy will first convert the LP to canonical form by introducing slack and surplus variables for each inequality constraint.
 
-\subsection{Cannonical Form}
+\subsection{Canonical Form}
 We define an LP to be in \textit{canonical} form if it is written as:
-$$\begin{array}{cc}
+\[\begin{array}{cc}
     \min/\max& \mathbf{c}^T \mathbf{x}\\
     \text{s.t.}& A\mathbf{x} = \mathbf{b}\\
     &\mathbf{x} \geq \mathbf{0}
-\end{array}$$
+\end{array}\]
 
 \subsection{Standard Form}
 We define an LP to be in \textit{standard} form if it is written as:
-$$\begin{array}{cc}
+\[\begin{array}{cc}
     \min/\max& \mathbf{c}^T \mathbf{x}\\
     \text{s.t.}& A\mathbf{x} \leq \mathbf{b}\\
     &\mathbf{x} \geq \mathbf{0}
-\end{array}$$
+\end{array}\]
 
 \subsection{Normal Form}
 We define an LP to be in \textit{normal} form if it is written as:
-$$\begin{array}{cc}
+\[\begin{array}{cc}
     \min/\max& \mathbf{c}^T \mathbf{x}\\
     \text{s.t.}& A\mathbf{x} \geq \mathbf{b}\\
     &\mathbf{x} \geq \mathbf{0}
-\end{array}$$
+\end{array}\]
 
 \section{How to Use SimPy}
 To solve an LP using SimPy we use the \verb|simplex()| function. Use the following line of code to import the \verb|simplex()| function from the library.
@@ -85,15 +85,15 @@ The return value of the \verb|simplex()| function will be a tuple where the firs
 
 \subsection{Example 1}
 Suppose we want to solve the following LP.
-$$\begin{array}{cc}
+\[\begin{array}{cc}
     \max& 2x_1 + 4x_2\\
     \text{s.t.}& 4x_1 + 6x_2 \leq 120\\
     & 2x_1 + 6x_2 \leq 72\\
     & x_2 \leq 10\\
     &x_1, x_2 \geq 0
-\end{array}$$
+\end{array}\]
 This LP has an optimal value of $64$ at the point $(x_1,x_2)=(24,4)$. Lets examine how we can solve this LP using SimPy. First we must represent this LP in vector notation:
-$$\begin{array}{cc}
+\[\begin{array}{cc}
     \max& \begin{bmatrix}
         2 & 4
     \end{bmatrix}\mathbf{x}\\
@@ -107,7 +107,7 @@ $$\begin{array}{cc}
         10
     \end{bmatrix}\\
     &\mathbf{x} \geq \mathbf{0}
-\end{array}$$
+\end{array}\]
 Because all of the constraints in this LP are less than or equal to constraints, it is in standard form. Thus, we can solve it using SimPy as follows.
 \begin{verbatim}
 >>> from simpy import simplex
@@ -125,14 +125,14 @@ We can see that SimPy yields the correct solution of $64$ at the point $(x_1,x_2
 
 \subsection{Example 2}
 SimPy is also capable of solving problems with several types of inequalities. Consider the following LP.
-$$\begin{array}{cc}
+\[\begin{array}{cc}
     \min& 0.3x_1 + 0.2x_2\\
     \text{s.t.}& 6x_1 + 2x_2 \geq 6\\
     & 5x_1 + 15x_2 \geq 15\\
     & x_1 + x_2 \geq 2\\
     & 0.6x_1 + x_2 \leq 3\\
     &x_1, x_2 \geq 0
-\end{array}$$
+\end{array}\]
 It has an optimal solution of $0.45$ at the point $(x_1,x_2)=(0.5,1.5)$. Let's solve it using SimPy with the following code sample.
 
 \begin{verbatim}

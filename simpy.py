@@ -83,6 +83,75 @@ def __canonize__(
     return A, b, c
 
 
+def __pivot__(
+        A: NDArray[np.float64],
+        c: NDArray[np.float64],
+        x: NDArray[np.float64],
+        basic_vars: NDArray[np.int32],
+        nonbasic_vars: NDArray[np.int32],
+        print_steps: bool = False
+) -> tuple[NDArray[np.float64], NDArray[np.int32], NDArray[np.int32]]:
+    """Pivot from a basic feasible solution until it is optimal
+
+    Maximizes c@x for an LP in canonical form. The arrays x, basic_vars, and
+    nonbasic_vars describe the starting solution and are modified in place.
+
+    Returns the optimal solution along with its basic and nonbasic variables.
+    Raises a ValueError if the problem is unbounded.
+    """
+
+    while True:
+        # update variables
+        B = A[:, basic_vars]
+        N = A[:, nonbasic_vars]
+        cB = c[basic_vars]
+        cN = c[nonbasic_vars]
+        xB = x[basic_vars]
+
+        # Step 1: find reduced costs
+        y = np.linalg.solve(B.T, cB)
+        reduced_costs = cN - N.T @ y
+
+        if print_steps:
+            print(f'x = {x}')
+            print(f'Basic Vars: {basic_vars}')
+            print(f'Non-Basic Vars: {nonbasic_vars}')
+            print(f'Reduced Cost: {reduced_costs}\n')
+
+        # Step 2: check for optimality
+        if np.all(reduced_costs <= 0):  # all non-positive, or no nonbasic vars
+            return x, basic_vars, nonbasic_vars
+
+        # Step 3: Choose entering var and compute simplex direction
+        # this will return the lowest index that is positive
+        entering = np.argmax(reduced_costs > 0)
+        dB = np.linalg.solve(B, -A[:, nonbasic_vars[entering]])
+
+        # Step 4: find maximum step size
+        if np.min(dB) >= 0:
+            raise ValueError('This problem is unbounded.')
+
+        with np.errstate(divide='ignore', invalid='ignore'):  # ignore divide by zero warning
+            ratios = xB / -dB
+
+        # ignore components with nonnegative values by setting ratio to infinity
+        ratios[dB >= 0] = np.inf
+
+        leaving = np.argmin(ratios)
+        step_size = ratios[leaving]
+
+        # Step 5: Update variable
+        x[basic_vars] += step_size * dB
+        x[nonbasic_vars[entering]] = step_size
+        x[basic_vars[leaving]] = 0
+
+        # swap entering and leaving variables
+        nonbasic_vars[entering], basic_vars[leaving] = basic_vars[leaving], nonbasic_vars[entering]
+        # sorting will prevent infinite loops in the algo
+        nonbasic_vars.sort()
+        basic_vars.sort()
+
+
 def __init_problem__(A: NDArray[np.float64], b: NDArray[np.float64]) -> tuple[NDArray[np.float64], NDArray[np.int32], NDArray[np.int32]]:
     """Find an initial basic feasible solution to the LP in canonical form"""
 
@@ -103,10 +172,15 @@ def __init_problem__(A: NDArray[np.float64], b: NDArray[np.float64]) -> tuple[ND
         A1 = np.hstack((A, np.eye(m, dtype=np.float64)))
         c1 = np.hstack((np.zeros(n, dtype=np.float64), -np.ones(m, dtype=np.float64)))
 
-        # Solve Phase 1 LP
-        optimum, x1 = simplex(A1, b, c1)
+        # Solve Phase 1 LP, starting with the artificial variables as the basis
+        x1, _, _ = __pivot__(
+            A1, c1,
+            x=np.hstack((np.zeros(n), b)),
+            basic_vars=np.arange(n, n+m, dtype=np.int32),
+            nonbasic_vars=np.arange(n, dtype=np.int32)
+        )
 
-        if not np.isclose(optimum, 0.0):
+        if not np.isclose(c1 @ x1, 0.0):
             raise ValueError('This problem is infeasible.')
 
         # our initial soln
@@ -177,62 +251,14 @@ def simplex(
     # find basic feasible solution
     x, basic_vars, nonbasic_vars = __init_problem__(A_arr, b_arr)
 
-    # begin algo
-    while True:
-        # update variables
-        B = A_arr[:, basic_vars]
-        N = A_arr[:, nonbasic_vars]
-        cB = c_arr[basic_vars]
-        cN = c_arr[nonbasic_vars]
-        xB = x[basic_vars]
+    x, basic_vars, nonbasic_vars = __pivot__(A_arr, c_arr, x, basic_vars, nonbasic_vars, print_steps)
 
-        # Step 1: find reduced costs
-        y = np.linalg.solve(B.T, cB)
-        reduced_costs = cN - N.T @ y
-
-        if print_steps:
-            print(f'x = {x}')
-            print(f'Basic Vars: {basic_vars}')
-            print(f'Non-Basic Vars: {nonbasic_vars}')
-            print(f'Reduced Cost: {reduced_costs}\n')
-
-        # Step 2: check for optimality
-        if np.max(reduced_costs) <= np.float64(0.0):  # if all non-positive
-            # truncate slack/surplus vars that we introduced
-            if kwargs.get('unbounded'):
-                x[:initial_size] -= x[initial_size:2*initial_size]
-            c_arr = c_arr[:initial_size]
-            x = x[:initial_size]
-            if minimize:
-                # undo negation of c_arr
-                c_arr = -c_arr
-            return np.float64(c_arr@x), x
-
-        # Step 3: Choose entering var and compute simplex direction
-        # this will return the lowest index that is positive
-        entering = np.argmax(reduced_costs > 0)
-        dB = np.linalg.solve(B, -A_arr[:, nonbasic_vars[entering]])
-
-        # Step 4: find maximum step size
-        if np.min(dB) >= 0:
-            raise ValueError('This problem is unbounded.')
-
-        with np.errstate(divide='ignore', invalid='ignore'):  # ignore divide by zero warning
-            ratios = xB / -dB
-
-        # ignore components with nonnegative values by setting ratio to infinity
-        ratios[dB >= 0] = np.inf
-
-        leaving = np.argmin(ratios)
-        step_size = ratios[leaving]
-
-        # Step 5: Update variable
-        x[basic_vars] += step_size * dB
-        x[nonbasic_vars[entering]] = step_size
-        x[basic_vars[leaving]] = 0
-
-        # swap entering and leaving variables
-        nonbasic_vars[entering], basic_vars[leaving] = basic_vars[leaving], nonbasic_vars[entering]
-        # sorting will prevent infinite loops in the algo
-        nonbasic_vars.sort()
-        basic_vars.sort()
+    # truncate slack/surplus vars that we introduced
+    if kwargs.get('unbounded'):
+        x[:initial_size] -= x[initial_size:2*initial_size]
+    c_arr = c_arr[:initial_size]
+    x = x[:initial_size]
+    if minimize:
+        # undo negation of c_arr
+        c_arr = -c_arr
+    return np.float64(c_arr@x), x

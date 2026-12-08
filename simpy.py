@@ -10,9 +10,12 @@ See the SimPy user guide for more details.
 __author__ = 'Tristan Gaeta'
 
 import numpy as np
+from numpy.typing import NDArray, ArrayLike
+from typing import Literal
 
+LP_Form = Literal['canonical','standard','normal','eq','leg','geq']
 
-def __check_dims__(A: np.matrix, b: np.ndarray, c: np.ndarray) -> None:
+def __check_dims__(A: NDArray[np.float64], b: NDArray[np.float64], c: NDArray[np.float64]) -> None:
     """Checks dimensions for given LP
 
     This function will raise an exception when the dimensions of the
@@ -30,7 +33,13 @@ def __check_dims__(A: np.matrix, b: np.ndarray, c: np.ndarray) -> None:
         raise ValueError(f'Arguments A and c have incompatible dimensions: {A.shape} and {c.shape}. Should be (m,n) and (n,).')
 
 
-def __canonize__(c, unbounded=False, A_eq=None, b_eq=None, A_leq=None, b_leq=None, A_geq=None, b_geq=None) -> tuple[np.matrix, np.ndarray, np.ndarray]:
+def __canonize__(
+        c,
+        unbounded=False,
+        A_eq=None, b_eq=None,
+        A_leq=None, b_leq=None,
+        A_geq=None, b_geq=None
+) -> tuple[ NDArray[np.float64], NDArray[np.float64], NDArray[np.float64]]:
     """Convert the given LP to canonical form
 
     This function also serves to cast input ArrayLike objects to float ndarrays.
@@ -40,13 +49,13 @@ def __canonize__(c, unbounded=False, A_eq=None, b_eq=None, A_leq=None, b_leq=Non
     c = np.asarray(c, dtype=np.float64)
     x_dim = c.shape[0]
 
-    A_eq = np.empty((0, x_dim)) if A_eq is None else np.asarray(A_eq, dtype=np.float64)
-    A_leq = np.empty((0, x_dim)) if A_leq is None else np.asarray(A_leq, dtype=np.float64)
-    A_geq = np.empty((0, x_dim)) if A_geq is None else np.asarray(A_geq, dtype=np.float64)
+    A_eq = np.empty((0, x_dim), dtype=np.float64) if A_eq is None else np.asarray(A_eq, dtype=np.float64)
+    A_leq = np.empty((0, x_dim), dtype=np.float64) if A_leq is None else np.asarray(A_leq, dtype=np.float64)
+    A_geq = np.empty((0, x_dim), dtype=np.float64) if A_geq is None else np.asarray(A_geq, dtype=np.float64)
 
-    b_eq = np.empty(0) if b_eq is None else np.asarray(b_eq, dtype=np.float64)
-    b_leq = np.empty(0) if b_leq is None else np.asarray(b_leq, dtype=np.float64)
-    b_geq = np.empty(0) if b_geq is None else np.asarray(b_geq, dtype=np.float64)
+    b_eq = np.empty(0, dtype=np.float64) if b_eq is None else np.asarray(b_eq, dtype=np.float64)
+    b_leq = np.empty(0, dtype=np.float64) if b_leq is None else np.asarray(b_leq, dtype=np.float64)
+    b_geq = np.empty(0, dtype=np.float64) if b_geq is None else np.asarray(b_geq, dtype=np.float64)
 
     # Check for proper dimensions
     __check_dims__(A_eq, b_eq, c)
@@ -71,28 +80,28 @@ def __canonize__(c, unbounded=False, A_eq=None, b_eq=None, A_leq=None, b_leq=Non
     A = np.hstack((A_pos, A_neg, slack))
     c = np.hstack((c, c_neg, np.zeros(num_ineq)))
 
-    return (A, b, c)
+    return A, b, c
 
 
-def __init_problem__(A: np.matrix, b: np.ndarray) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
+def __init_problem__(A: NDArray[np.float64], b: NDArray[np.float64]) -> tuple[NDArray[np.float64], NDArray[np.int32], NDArray[np.int32]]:
     """Find an initial basic feasible solution to the LP in canonical form"""
 
     m, n = A.shape
 
     # set b >= 0 so that initial soln is feasible (x>=0 satisfied)
     neg_vals = b < 0
-    A[neg_vals] *= -1
-    b[neg_vals] *= -1
+    A[neg_vals] = -A[neg_vals]
+    b[neg_vals] = -b[neg_vals]
 
     # Find initial feasible solution
-    if np.allclose(A[:, n-m:], np.eye(m)):   # A has identity at the end
+    if np.allclose(A[:, n-m:], np.eye(m, dtype=np.float64)):   # A has identity at the end
         # origin is feasible
-        x = np.hstack((np.zeros(n-m), b))  # x = (0,b)
-        basic_vars = np.array(range(n-m, n))
-        nonbasic_vars = np.array(range(n-m))
+        x = np.hstack((np.zeros(n-m), b), dtype=np.float64)  # x = (0,b)
+        basic_vars = np.arange(n-m, n, dtype=np.int32)
+        nonbasic_vars = np.arange(n-m, dtype=np.int32)
     else:  # We need to find an initial soln
-        A1 = np.hstack((A, np.eye(m)))
-        c1 = np.hstack((np.zeros(n), -np.ones(m)))
+        A1 = np.hstack((A, np.eye(m, dtype=np.float64)))
+        c1 = np.hstack((np.zeros(n, dtype=np.float64), -np.ones(m, dtype=np.float64)))
 
         # Solve Phase 1 LP
         optimum, x1 = simplex(A1, b, c1)
@@ -105,29 +114,37 @@ def __init_problem__(A: np.matrix, b: np.ndarray) -> tuple[np.ndarray, np.ndarra
 
         # it is possible for some nonbasic vars to be zero, so
         # well just say the basic vars are the m largest vars
-        vars = np.argpartition(x, n-m)
-        nonbasic_vars, basic_vars = np.split(vars, (n-m,))
-    return (x, basic_vars, nonbasic_vars)
+        partitioned_vars = np.argpartition(x, n-m).astype(np.int32) # don't need a full sort! just a partition
+        nonbasic_vars, basic_vars = partitioned_vars[:n-m], partitioned_vars[n-m:]
+    return x, basic_vars, nonbasic_vars
 
 
-def simplex(A: np.matrix, b: np.ndarray, c: np.ndarray, form: str = 'canonical', minimize: bool = False, print_steps: bool = False, **kwargs) -> tuple[np.float64, np.ndarray]:
+def simplex(
+        A: ArrayLike,
+        b: ArrayLike,
+        c: ArrayLike,
+        form: LP_Form = 'canonical',
+        minimize: bool = False,
+        print_steps: bool = False,
+        **kwargs
+) -> tuple[np.float64, NDArray[np.float64]]:
     """Perform the simplex algorithm on the given LP with positive variable constraints
 
     Parameters
     ----------
-    A : matrix
+    A :
         The constraint matrix of the LP (a 2D ndarray).
-    b : ndarray
+    b :
         The constraint vector (a 1D ndarray).
-    c : ndarray
+    c :
         The objective value (a 1D ndarray).
-    form : str, optional
+    form :
         Either 'canonical', 'standard', or 'normal' (Default is 'canonical').
-    minimize : bool, optional
+    minimize :
         Will solve for minimum if set to true (Default is False).
-    print_steps : bool, optional
+    print_steps :
         Each iteration will be printed if true (Default is False).
-    kwargs : dict[str, Any], optional
+    kwargs :
         Additional keyword arguments. May include A_eq and b_eq, A_leq and b_leq, and A_geq
         and b_geq for =, ≤, and ≥ constraints respectively
 
@@ -139,34 +156,34 @@ def simplex(A: np.matrix, b: np.ndarray, c: np.ndarray, form: str = 'canonical',
         The optimal solution to the LP
     """
 
-    initial_size = len(c)
+    initial_size = np.size(c)
 
     # convert to canonical form
-    match (form):
+    match form:
         case 'canonical' | 'eq':
-            A, b, c = __canonize__(c,  A_eq=A, b_eq=b,  **kwargs)
+            A_arr, b_arr, c_arr = __canonize__(c,  A_eq=A, b_eq=b,  **kwargs)
         case 'standard' | 'leq':
-            A, b, c = __canonize__(c, A_leq=A, b_leq=b,  **kwargs)
+            A_arr, b_arr, c_arr = __canonize__(c, A_leq=A, b_leq=b,  **kwargs)
         case 'normal' | 'geq':
-            A, b, c = __canonize__(c, A_geq=A, b_geq=b,  **kwargs)
+            A_arr, b_arr, c_arr = __canonize__(c, A_geq=A, b_geq=b,  **kwargs)
         case _:
             raise ValueError(
                 'Valid options for form are "canonical", "standard", "normal" for =, ≤, and ≥ constraints respectively.')
 
     # simply maximize -c
     if minimize:
-        c *= -1
+        c_arr = -c_arr
 
     # find basic feasible solution
-    x, basic_vars, nonbasic_vars = __init_problem__(A, b)
+    x, basic_vars, nonbasic_vars = __init_problem__(A_arr, b_arr)
 
     # begin algo
     while True:
         # update variables
-        B = A[:, basic_vars]
-        N = A[:, nonbasic_vars]
-        cB = c[basic_vars]
-        cN = c[nonbasic_vars]
+        B = A_arr[:, basic_vars]
+        N = A_arr[:, nonbasic_vars]
+        cB = c_arr[basic_vars]
+        cN = c_arr[nonbasic_vars]
         xB = x[basic_vars]
 
         # Step 1: find reduced costs
@@ -180,21 +197,21 @@ def simplex(A: np.matrix, b: np.ndarray, c: np.ndarray, form: str = 'canonical',
             print(f'Reduced Cost: {reduced_costs}\n')
 
         # Step 2: check for optimality
-        if np.max(reduced_costs) <= 0:  # if all non-positive
+        if np.max(reduced_costs) <= np.float64(0.0):  # if all non-positive
             # truncate slack/surplus vars that we introduced
-            if kwargs.get('unbounded') == True:
+            if kwargs.get('unbounded'):
                 x[:initial_size] -= x[initial_size:2*initial_size]
-            c = c[:initial_size]
+            c_arr = c_arr[:initial_size]
             x = x[:initial_size]
             if minimize:
-                # undo negation of c
-                c *= -1
-            return np.float64(c@x), x
+                # undo negation of c_arr
+                c_arr = -c_arr
+            return np.float64(c_arr@x), x
 
         # Step 3: Choose entering var and compute simplex direction
         # this will return the lowest index that is positive
         entering = np.argmax(reduced_costs > 0)
-        dB = np.linalg.solve(B, -A[:, nonbasic_vars[entering]])
+        dB = np.linalg.solve(B, -A_arr[:, nonbasic_vars[entering]])
 
         # Step 4: find maximum step size
         if np.min(dB) >= 0:
